@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLM API Key 测试工具</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f1117; --bg2: #1a1d2e; --bg3: #252940;
+    --border: #2d3148; --bhl: #484f6a;
+    --text: #e2e8f0; --text2: #94a3b8; --text3: #64748b;
+    --accent: #6366f1; --accent-h: #818cf8; --accent-bg: rgba(99,102,241,.12);
+    --ok: #22c55e; --ok-bg: rgba(34,197,94,.12); --ok-t: #86efac;
+    --err: #ef4444; --err-bg: rgba(239,68,68,.12); --err-t: #fca5a5;
+    --fav: #f59e0b; --fav-bg: rgba(245,158,11,.1);
+    --radius: 10px;
+    --mono: 'SF Mono','Cascadia Code','Fira Code','Menlo',Consolas,monospace;
+  }
+  body.light {
+    --bg: #f1f5f9; --bg2: #fff; --bg3: #f0f3f6;
+    --border: #e2e8f0; --bhl: #cbd5e1;
+    --text: #1e293b; --text2: #475569; --text3: #94a3b8;
+    --accent: #6366f1; --accent-h: #4f46e5; --accent-bg: rgba(99,102,241,.07);
+    --ok: #16a34a; --ok-bg: rgba(22,163,74,.08); --ok-t: #166534;
+    --err: #dc2626; --err-bg: rgba(220,38,38,.08); --err-t: #a40e26;
+    --fav: #d97706; --fav-bg: rgba(217,119,6,.08);
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg); color: var(--text);
+    min-height: 100vh; line-height: 1.5;
+    transition: background .3s, color .3s;
+  }
+
+  .app { max-width: 1400px; margin: 0 auto; padding: 20px 16px; }
+
+  /* ── Topbar ── */
+  .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .topbar h1 { font-size: 1.35rem; font-weight: 700; letter-spacing: -.02em; }
+  .topbar h1 em { font-style: normal; color: var(--accent); }
+  .topbar-r { display: flex; gap: 8px; }
+  .chip { background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; color: var(--text2); padding: 6px 12px; font-size: .82rem; cursor: pointer; transition: all .15s; font-family: inherit; }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── Layout ── */
+  .layout { display: grid; grid-template-columns: 280px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .sidebar { position: static !important; } }
+
+  .sidebar { position: sticky; top: 20px; min-width: 0; }
+  .main { min-width: 0; }
+  .card { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+
+  /* ── Tabs ── */
+  .tabs { display: flex; border-bottom: 1px solid var(--border); margin: -16px -16px 16px; padding: 0 16px; }
+  .tab {
+    flex: 1; padding: 10px 8px; border: none; background: none;
+    color: var(--text3); font-size: .78rem; font-weight: 600;
+    text-transform: uppercase; letter-spacing: .05em; cursor: pointer;
+    border-bottom: 2px solid transparent; margin-bottom: -1px; transition: all .15s; font-family: inherit;
+  }
+  .tab:hover { color: var(--text2); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .pane { display: none; }
+  .pane.active { display: block; }
+  .pane-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+
+  /* ── Lists ── */
+  .lc { display: flex; flex-direction: column; gap: 6px; max-height: calc(100vh - 220px); overflow-y: auto; }
+  .li {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; cursor: pointer; transition: border-color .15s, opacity .2s;
+    border-left: 3px solid var(--ok);
+  }
+  .li:hover { border-color: var(--bhl); }
+  .li.ok { border-left-color: var(--ok); }
+  .li.err { border-left-color: var(--err); }
+  .li-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; }
+  .li-vendor { font-size: .8rem; font-weight: 600; color: var(--accent-h); }
+  .li.err .li-vendor { color: var(--text3); }
+  .li-time { font-size: .72rem; color: var(--text3); }
+  .li-body { font-size: .78rem; color: var(--text2); }
+  .li-dur { color: var(--ok); font-size: .75rem; }
+  .li-foot { display: flex; gap: 10px; margin-top: 6px; }
+  .empty { color: var(--text3); font-size: .85rem; text-align: center; padding: 20px 0; }
+
+  /* ── Scrollbar ── */
+  .lc::-webkit-scrollbar, .ac-dd::-webkit-scrollbar, .code-box::-webkit-scrollbar, .result-box::-webkit-scrollbar { width: 5px; }
+  .lc::-webkit-scrollbar-thumb, .ac-dd::-webkit-scrollbar-thumb, .code-box::-webkit-scrollbar-thumb, .result-box::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* ── Fields & Inputs ── */
+  .field { margin-bottom: 14px; }
+  .field:last-child { margin-bottom: 0; }
+  label, .flabel { display: block; font-size: .85rem; color: var(--text2); margin-bottom: 6px; font-weight: 500; }
+  input, select, textarea {
+    width: 100%; padding: 9px 12px; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 8px; color: var(--text); font-size: .9rem; outline: none;
+    transition: border-color .15s, box-shadow .15s; font-family: inherit;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+  select option { background: var(--bg2); }
+  textarea { resize: vertical; min-height: 80px; }
+
+  .input-row { display: flex; gap: 8px; }
+  .input-row > input, .input-row > .ac-wrap { flex: 1; }
+
+  /* ── Buttons ── */
+  button { font-family: inherit; }
+  .pri { width: 100%; padding: 12px; border: none; border-radius: 8px; background: var(--accent); color: #fff; font-size: 1rem; font-weight: 600; cursor: pointer; transition: all .15s; }
+  .pri:hover { filter: brightness(1.1); }
+  .pri:disabled { opacity: .5; cursor: not-allowed; filter: none; }
+  .sec { padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg3); color: var(--text2); font-size: .8rem; cursor: pointer; transition: all .15s; white-space: nowrap; }
+  .sec:hover { border-color: var(--bhl); color: var(--text); }
+  .inl { background: none; border: none; color: var(--accent); cursor: pointer; font-size: .8rem; padding: 0 6px; }
+  .lnk { background: none; border: none; padding: 0; font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; cursor: pointer; transition: color .15s; }
+  .lnk.a { color: var(--accent); }
+  .lnk.d { color: var(--err); opacity: .7; }
+  .lnk.d:hover { opacity: 1; }
+  .lnk.m { color: var(--text3); }
+
+  /* ── Vendor Pills ── */
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pill {
+    padding: 5px 12px; border: 1px solid var(--border); border-radius: 20px;
+    background: var(--bg); color: var(--text2); font-size: .8rem;
+    cursor: pointer; transition: all .15s; white-space: nowrap; font-family: inherit;
+  }
+  .pill:hover { border-color: var(--accent); color: var(--accent); }
+  .pill.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+  /* ── Autocomplete ── */
+  .ac-wrap { position: relative; }
+  .ac-dd {
+    display: none; position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 100;
+    background: var(--bg2); border: 1px solid var(--border); border-radius: 8px;
+    max-height: 400px; overflow-y: auto; box-shadow: 0 8px 24px rgba(0,0,0,.25);
+  }
+  .ac-dd.open { display: block; }
+  .ac-i {
+    padding: 8px 12px; font-size: .875rem; color: var(--text2); cursor: pointer;
+    border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ac-i:last-child { border-bottom: none; }
+  .ac-i:hover, .ac-i.on { background: var(--bg3); color: var(--text); }
+  .ac-i mark { background: none; color: var(--accent); font-weight: 600; }
+
+  /* ── Curl ── */
+  .curl-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .curl-r { display: flex; align-items: center; gap: 8px; }
+  .curl-r select { width: auto; min-width: 180px; }
+  .code-box {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px; font-family: var(--mono); font-size: .82rem; line-height: 1.6;
+    white-space: pre; overflow-x: auto; max-height: 220px; overflow-y: auto;
+    word-break: break-all; color: var(--text2); min-height: 48px;
+  }
+
+  /* ── Actions ── */
+  .acts { display: flex; align-items: center; gap: 14px; margin-top: 4px; }
+  .acts .pri { flex: 1; }
+  .fbtn {
+    background: none; border: 1px solid var(--border); border-radius: 8px;
+    color: var(--text3); padding: 8px 14px; font-size: .85rem; cursor: pointer;
+    transition: all .2s; white-space: nowrap; font-family: inherit;
+  }
+  .fbtn:hover { border-color: var(--fav); color: var(--fav); }
+  .fbtn.on { border-color: var(--fav); color: var(--fav); background: var(--fav-bg); }
+
+  /* ── Result ── */
+  .result-box {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px; font-family: var(--mono); font-size: .85rem; line-height: 1.6;
+    white-space: pre-wrap; word-break: break-word; min-height: 60px; max-height: 300px; overflow-y: auto;
+  }
+  .result-box.ok { border-color: var(--ok); color: var(--ok-t); }
+  .result-box.err { border-color: var(--err); color: var(--err-t); }
+  .result-box.ld { color: var(--text3); }
+  .bdg { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 20px; font-size: .75rem; font-weight: 600; margin-bottom: 8px; }
+  .bdg.ok { background: var(--ok-bg); color: var(--ok-t); }
+  .bdg.err { background: var(--err-bg); color: var(--err-t); }
+  .bdg .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .dur { font-size: .78rem; color: var(--text3); margin-bottom: 8px; }
+
+  /* ── Utilities ── */
+  .hidden { display: none !important; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .6s linear infinite; vertical-align: middle; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 600px) {
+    .curl-bar { flex-direction: column; align-items: flex-start; }
+    .curl-r { width: 100%; }
+    .curl-r select { flex: 1; min-width: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <h1>LLM <em>API Key</em> <span data-i18n="title">测试工具</span></h1>
+    <div class="topbar-r">
+      <button id="langBtn" class="chip">EN</button>
+      <button id="themeBtn" class="chip">☀ Light</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="card">
+        <div class="tabs">
+          <button class="tab active" data-tab="fav" style="text-align:left">★ <span data-i18n="favTab">收藏</span> <span id="favCount"></span></button>
+          <button class="tab" data-tab="hist" style="text-align:right"><span data-i18n="histTab">历史记录</span> <span id="histCount"></span></button>
+        </div>
+        <div id="favPane" class="pane active">
+          <div class="pane-bar">
+            <button id="testAllBtn" class="lnk a">测试所有</button>
+            <button id="clearFavBtn" class="lnk d">清空</button>
+          </div>
+          <div id="favList" class="lc"></div>
+        </div>
+        <div id="histPane" class="pane">
+          <div class="pane-bar">
+            <button id="filterBtn" class="lnk m">全部记录</button>
+            <button id="clearHistBtn" class="lnk d">清空</button>
+          </div>
+          <div id="histList" class="lc"></div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main">
+      <div class="card">
+        <div class="field">
+          <label data-i18n="vendorLabel">厂商</label>
+          <div id="vendorGroup" class="pills"></div>
+        </div>
+        <div class="field" id="keyField">
+          <label data-i18n="keyLabel">API Key</label>
+          <div class="input-row">
+            <input type="password" id="apiKey" placeholder="sk-..." />
+            <button id="keyToggle" class="inl">显示</button>
+          </div>
+        </div>
+        <div class="field">
+          <label data-i18n="urlLabel">Base URL</label>
+          <input type="text" id="baseUrl" placeholder="https://api.example.com/v1" />
+        </div>
+        <div class="field">
+          <label data-i18n="modelLabel">模型</label>
+          <div class="input-row">
+            <div class="ac-wrap">
+              <input type="text" id="modelInput" autocomplete="off" placeholder="Enter or select model" />
+              <div id="acDrop" class="ac-dd"></div>
+            </div>
+            <button id="fetchBtn" class="sec">Fetch Models</button>
+          </div>
+        </div>
+        <div class="field">
+          <label data-i18n="promptLabel">提示词</label>
+          <textarea id="prompt" placeholder="Enter test prompt">Hi</textarea>
+        </div>
+        <div class="field">
+          <label data-i18n="reasonLabel">推理力度</label>
+          <select id="reasonSel">
+            <option value="" data-i18n="rNone"></option>
+            <option value="low" data-i18n="rLow">低</option>
+            <option value="medium" data-i18n="rMed">中</option>
+            <option value="high" data-i18n="rHigh">高</option>
+            <option value="xhigh" data-i18n="rXH">超高</option>
+          </select>
+        </div>
+        <div class="field">
+          <div class="curl-bar">
+            <label data-i18n="curlLabel">curl 命令</label>
+            <div class="curl-r">
+              <select id="curlFmt">
+                <option value="linux">Linux/macOS (bash)</option>
+                <option value="windows">Windows (cmd)</option>
+              </select>
+              <button id="curlCopy" class="sec">复制</button>
+            </div>
+          </div>
+          <pre id="curlBox" class="code-box"></pre>
+        </div>
+        <div class="acts">
+          <button id="sendBtn" class="pri">发送测试</button>
+          <button id="favBtn" class="fbtn">☆ 收藏此测试</button>
+        </div>
+      </div>
+
+      <div id="resultCard" class="card hidden">
+        <div class="flabel" data-i18n="resultLabel">响应结果</div>
+        <div id="statusBadge"></div>
+        <div id="durBadge" class="dur"></div>
+        <pre id="resultBox" class="result-box"></pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+'use strict';
+
+const $ = id => document.getElementById(id);
+const $$ = sel => document.querySelectorAll(sel);
+const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const fmtDur = ms => ms == null ? '' : ms >= 1000 ? (ms / 1000).toFixed(2).replace(/\.?0+$/, '') + 's' : ms + 'ms';
+const maskKey = k => { k = k || ''; return k.length <= 8 ? '****' : k.slice(0, 4) + '****' + k.slice(-4); };
+
+// ═══════════════════════════════════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════════════════════════════════
+const VENDORS = [
+  { id:'anthropic', nameZh:'Claude (Anthropic)', nameEn:'Claude (Anthropic)', baseUrl:'https://api.anthropic.com', modelsEndpoint:null, defaultModels:['claude-opus-4-5','claude-sonnet-4-5','claude-haiku-4-5','claude-3-5-sonnet-20241022','claude-3-5-haiku-20241022'], apiType:'anthropic', authHeader:'x-api-key', extraHeaders:{'anthropic-version':'2023-06-01'} },
+  { id:'openai', nameZh:'OpenAI', nameEn:'OpenAI', baseUrl:'https://api.openai.com/v1', modelsEndpoint:'/models', defaultModels:['gpt-4o','gpt-4o-mini','gpt-4-turbo','gpt-3.5-turbo'], apiType:'openai', authHeader:'Authorization', authPrefix:'Bearer ' },
+  { id:'gemini', nameZh:'Gemini (Google)', nameEn:'Gemini (Google)', baseUrl:'https://generativelanguage.googleapis.com/v1beta', modelsEndpoint:'/models', defaultModels:['gemini-2.0-flash','gemini-1.5-pro','gemini-1.5-flash'], apiType:'gemini', authHeader:null },
+  { id:'openrouter', nameZh:'OpenRouter', nameEn:'OpenRouter', baseUrl:'https://openrouter.ai/api/v1', modelsEndpoint:'/models', defaultModels:['openai/gpt-4o','anthropic/claude-3.5-sonnet','google/gemini-pro'], apiType:'openai', authHeader:'Authorization', authPrefix:'Bearer ' },
+  { id:'glm', nameZh:'GLM (智谱AI)', nameEn:'GLM (ZhiPu AI)', baseUrl:'https://open.bigmodel.cn/api/paas/v4', modelsEndpoint:'/models', defaultModels:['glm-4-plus','glm-4-air','glm-4-flash','glm-4v'], apiType:'openai', authHeader:'Authorization', authPrefix:'Bearer ' },
+  { id:'kimi', nameZh:'Kimi (Moonshot)', nameEn:'Kimi (Moonshot)', baseUrl:'https://api.moonshot.cn/v1', modelsEndpoint:'/models', defaultModels:['moonshot-v1-8k','moonshot-v1-32k','moonshot-v1-128k'], apiType:'openai', authHeader:'Authorization', authPrefix:'Bearer ' },
+  { id:'deepseek', nameZh:'DeepSeek', nameEn:'DeepSeek', baseUrl:'https://api.deepseek.com/v1', modelsEndpoint:'/models', defaultModels:['deepseek-chat','deepseek-reasoner'], apiType:'openai', authHeader:'Authorization', authPrefix:'Bearer ' },
+  { id:'qwen', nameZh:'Qwen (阿里云)', nameEn:'Qwen (Alibaba Cloud)', baseUrl:'https://dashscope.aliyuncs.com/compatible-mode/v1', modelsEndpoint:'/models', defaultModels:['qwen-max','qwen-plus','qwen-turbo','qwen-long'], apiType:'openai', authHeader:'Authorization', authPrefix:'Bearer ' },
+  { id:'tencent-coding', nameZh:'腾讯云 Hunyuan', nameEn:'Tencent Hunyuan', baseUrl:'https://api.hunyuan.cloud.tencent.com/anthropic', modelsEndpoint:null, defaultModels:['hunyuan-2.0-thinking-20251109','hunyuan-2.0-instruct-20251111'], apiType:'anthropic', authHeader:'x-api-key', extraHeaders:{'anthropic-version':'2023-06-01'} },
+  { id:'doubao', nameZh:'豆包 (字节跳动)', nameEn:'Doubao (ByteDance)', baseUrl:'https://ark.cn-beijing.volces.com/api/v3', modelsEndpoint:null, defaultModels:['doubao-pro-4k','doubao-pro-32k','doubao-lite-4k'], apiType:'openai', authHeader:'Authorization', authPrefix:'Bearer ' },
+  { id:'lmstudio', nameZh:'LM Studio', nameEn:'LM Studio', baseUrl:'http://localhost:1234/v1', modelsEndpoint:'/api/v1/models', modelsBaseUrl:'http://localhost:1234', defaultModels:[], apiType:'openai', authHeader:null, noApiKey:true },
+  { id:'ollama-local', nameZh:'Ollama Local', nameEn:'Ollama Local', baseUrl:'http://localhost:11434', modelsEndpoint:'/api/tags', defaultModels:['llama3.2','llama3.1','mistral','qwen2.5','deepseek-r1'], apiType:'ollama', authHeader:null, noApiKey:true },
+  { id:'ollama-cloud', nameZh:'Ollama Cloud', nameEn:'Ollama Cloud', baseUrl:'https://ollama.com', modelsEndpoint:'/api/tags', defaultModels:['llama3.2','llama3.1','mistral','qwen2.5'], apiType:'ollama', authHeader:'Authorization', authPrefix:'Bearer ' },
+  { id:'custom', nameZh:'Custom', nameEn:'Custom', baseUrl:'', modelsEndpoint:'/models', defaultModels:[], apiType:'openai', authHeader:'Authorization', authPrefix:'Bearer ' },
+];
+
+// ═══════════════════════════════════════════════════════════════════
+// I18N
+// ═══════════════════════════════════════════════════════════════════
+const I18N = {
+  zh: {
+    title:'测试工具', vendorLabel:'厂商', keyLabel:'API Key', urlLabel:'Base URL',
+    modelLabel:'模型', promptLabel:'提示词', reasonLabel:'推理力度',
+    curlLabel:'curl 命令', resultLabel:'响应结果',
+    modelPlaceholder:'输入或选择模型',
+    promptPlaceholder:'输入测试提示词',
+    rNone:'', rLow:'低', rMed:'中', rHigh:'高', rXH:'超高',
+    favTab:'收藏', histTab:'历史记录',
+    fetchBtn:'获取模型列表', fetchingBtn:'获取中...',
+    fetchedBtn: n=>`已获取 ${n} 个`, cachedBtn: n=>`已缓存 ${n} 个`,
+    fetchFail:'获取失败',
+    sendBtn:'发送测试', sendingBtn:'发送中...',
+    okBadge:'验证成功', errBadge:'验证失败',
+    testAll:'测试所有', testingAll:'测试中...',
+    favBtn:'收藏此测试', favedBtn:'已收藏',
+    delBtn:'删除', clearBtn:'清空',
+    showKey:'显示', hideKey:'隐藏',
+    emptyFav:'暂无收藏', emptyHist:'暂无历史记录',
+    confirmClearFav:'确认清空所有收藏？', confirmClearHist:'确认清空所有历史记录？',
+    alertVendor:'请先选择厂商', alertKey:'请输入 API Key',
+    alertModel:'请输入或选择模型', alertPrompt:'请输入提示词',
+    noEndpoint:'该厂商不支持自动获取模型列表，已加载默认模型',
+    noModels:'未获取到模型列表',
+    curlMissing:'请先选择厂商并填写相关信息后生成 curl 命令。',
+    curlCopy:'复制', curlCopied:'已复制', curlCopyFail:'复制失败',
+    themeLight:'☀ Light', themeDark:'☾ Dark', langBtn:'EN',
+    filterAll:'全部记录', filterOk:'仅成功',
+  },
+  en: {
+    title:'Tester', vendorLabel:'Vendor', keyLabel:'API Key', urlLabel:'Base URL',
+    modelLabel:'Model', promptLabel:'Prompt', reasonLabel:'Reasoning Effort',
+    curlLabel:'curl Command', resultLabel:'Response',
+    modelPlaceholder:'Enter or select model',
+    promptPlaceholder:'Enter test prompt',
+    rNone:'None', rLow:'Low', rMed:'Medium', rHigh:'High', rXH:'Very High',
+    favTab:'Favorites', histTab:'History',
+    fetchBtn:'Fetch Models', fetchingBtn:'Fetching...',
+    fetchedBtn: n=>`Fetched ${n}`, cachedBtn: n=>`Cached ${n}`,
+    fetchFail:'Failed',
+    sendBtn:'Send Test', sendingBtn:'Sending...',
+    okBadge:'Success', errBadge:'Failed',
+    testAll:'Test All', testingAll:'Testing...',
+    favBtn:'Save to Favorites', favedBtn:'Saved',
+    delBtn:'Delete', clearBtn:'Clear',
+    showKey:'Show', hideKey:'Hide',
+    emptyFav:'No favorites yet', emptyHist:'No history yet',
+    confirmClearFav:'Clear all favorites?', confirmClearHist:'Clear all history?',
+    alertVendor:'Please select a vendor', alertKey:'Please enter API Key',
+    alertModel:'Please enter or select a model', alertPrompt:'Please enter a prompt',
+    noEndpoint:'This vendor does not support auto model fetch. Default models loaded.',
+    noModels:'No models returned',
+    curlMissing:'Select vendor and fill in details to generate curl command.',
+    curlCopy:'Copy', curlCopied:'Copied', curlCopyFail:'Copy failed',
+    themeLight:'☀ Light', themeDark:'☾ Dark', langBtn:'中文',
+    filterAll:'All', filterOk:'Success',
+  }
+};
+
+// ═══════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════
+const S = {
+  vendor: null,
+  lang: localStorage.getItem('llm_lang') || 'zh',
+  dark: localStorage.getItem('llm_theme') !== 'light',
+  keyVis: false,
+  curlFmt: localStorage.getItem('llm_curl_format') || 'linux',
+  reasoning: (() => {
+    const v = localStorage.getItem('llm_reasoning_level');
+    return ['low','medium','high','xhigh',''].includes(v) ? v : 'medium';
+  })(),
+  histFilter: false,
+  lastTestMs: null,
+  acList: [],
+  acIdx: -1,
+};
+
+function t(key, ...args) {
+  const v = I18N[S.lang][key];
+  return typeof v === 'function' ? v(...args) : (v ?? key);
+}
+
+function vendorLabelById(id) {
+  const v = VENDORS.find(x => x.id === id);
+  if (!v) return id || '';
+  if (S.lang === 'en') return v.nameEn || v.nameZh || v.id;
+  return v.nameZh || v.nameEn || v.id;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// STORAGE
+// ═══════════════════════════════════════════════════════════════════
+function getHistory() { try { return JSON.parse(localStorage.getItem('llm_tester_history') || '[]'); } catch { return []; } }
+function saveHistory(h) { localStorage.setItem('llm_tester_history', JSON.stringify(h)); }
+function getFavorites() { try { return JSON.parse(localStorage.getItem('llm_tester_favorites') || '[]'); } catch { return []; } }
+function saveFavorites(f) { localStorage.setItem('llm_tester_favorites', JSON.stringify(f)); }
+function getCachedModels(vid, key) { try { return JSON.parse(localStorage.getItem(`llm_models__${vid}__${key}`) || 'null'); } catch { return null; } }
+function setCachedModels(vid, key, m) { localStorage.setItem(`llm_models__${vid}__${key}`, JSON.stringify(m)); }
+
+// ═══════════════════════════════════════════════════════════════════
+// I18N / THEME
+// ═══════════════════════════════════════════════════════════════════
+function applyLang() {
+  document.title = S.lang === 'zh' ? 'LLM API Key 测试工具' : 'LLM API Key Tester';
+  $$('[data-i18n]').forEach(el => {
+    const v = I18N[S.lang][el.dataset.i18n];
+    if (v != null && typeof v !== 'function') el.textContent = v;
+  });
+  $('langBtn').textContent = t('langBtn');
+  $('themeBtn').textContent = S.dark ? t('themeLight') : t('themeDark');
+  $('keyToggle').textContent = S.keyVis ? t('hideKey') : t('showKey');
+  $('filterBtn').textContent = S.histFilter ? t('filterOk') : t('filterAll');
+  if (!$('sendBtn').disabled) $('sendBtn').textContent = t('sendBtn');
+  if (!$('testAllBtn').disabled) $('testAllBtn').textContent = t('testAll');
+  $('favBtn').textContent = '☆ ' + t('favBtn');
+  $('fetchBtn').textContent = t('fetchBtn');
+  $('curlCopy').textContent = t('curlCopy');
+  $('clearFavBtn').textContent = t('clearBtn');
+  $('clearHistBtn').textContent = t('clearBtn');
+
+  // placeholders & vendor pill labels depend on language too
+  if ($('modelInput')) $('modelInput').placeholder = t('modelPlaceholder');
+  if ($('prompt')) $('prompt').placeholder = t('promptPlaceholder');
+  $$('#vendorGroup .pill').forEach(btn => {
+    btn.textContent = vendorLabelById(btn.dataset.id);
+  });
+
+  renderHistory();
+  renderFavorites();
+  updateCounts();
+  updateCurl();
+}
+
+function applyTheme() {
+  document.body.classList.toggle('light', !S.dark);
+  $('themeBtn').textContent = S.dark ? t('themeLight') : t('themeDark');
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// VENDOR & MODELS
+// ═══════════════════════════════════════════════════════════════════
+function selectVendor(id) {
+  $$('#vendorGroup .pill').forEach(b => b.classList.toggle('on', b.dataset.id === id));
+  const v = VENDORS.find(x => x.id === id);
+  if (!v) return;
+  S.vendor = v;
+  $('baseUrl').value = v.baseUrl;
+  if (['lmstudio', 'ollama-local'].includes(v.id)) $('apiKey').value = '';
+  acSetList(v.defaultModels);
+  $('modelInput').value = '';
+  if (v.noApiKey) fetchModels();
+  updateReasoning(true);
+  updateCurl();
+}
+
+function updateReasoning(reset) {
+  if (!S.vendor) return;
+  if (reset) {
+    const rc = getReasoningConfig(S.vendor);
+    S.reasoning = rc.supported ? 'medium' : '';
+    localStorage.setItem('llm_reasoning_level', S.reasoning);
+  }
+  $('reasonSel').value = S.reasoning;
+}
+
+async function fetchModels() {
+  const v = S.vendor;
+  if (!v) return alert(t('alertVendor'));
+  const key = $('apiKey').value.trim();
+  const base = $('baseUrl').value.trim();
+  if (!key && !v.noApiKey) return alert(t('alertKey'));
+  if (!v.modelsEndpoint) {
+    alert(t('noEndpoint'));
+    acSetList(v.defaultModels);
+    $('modelInput').value = '';
+    return;
+  }
+  const btn = $('fetchBtn');
+  const cached = getCachedModels(v.id, key);
+  if (cached && cached.length) {
+    acSetList(cached);
+    $('modelInput').value = '';
+    btnFlash(btn, t('cachedBtn', cached.length));
+    return;
+  }
+  btn.textContent = t('fetchingBtn');
+  btn.disabled = true;
+  try {
+    const modBase = v.modelsBaseUrl || base;
+    const url = v.apiType === 'gemini'
+      ? `${modBase}${v.modelsEndpoint}?key=${key}`
+      : `${modBase}${v.modelsEndpoint}`;
+    const res = await fetch(url, { headers: buildHeaders(v, key) });
+    const data = await res.json();
+    let models = [];
+    if (v.apiType === 'gemini') models = (data.models || []).map(m => m.name.replace('models/', ''));
+    else if (v.apiType === 'ollama') models = (data.models || []).map(m => m.name).sort();
+    else if (v.id === 'lmstudio') models = (data.models || []).filter(m => m.type === 'llm').map(m => m.key).sort();
+    else models = (data.data || []).map(m => m.id).sort();
+    if (!models.length) throw new Error(t('noModels'));
+    setCachedModels(v.id, key, models);
+    acSetList(models);
+    $('modelInput').value = '';
+    btnFlash(btn, t('fetchedBtn', models.length));
+  } catch (e) {
+    btnFlash(btn, t('fetchFail'));
+    console.error(e);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function btnFlash(btn, text) {
+  btn.textContent = text;
+  setTimeout(() => { btn.textContent = t('fetchBtn'); }, 2000);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// AUTOCOMPLETE
+// ═══════════════════════════════════════════════════════════════════
+function acSetList(list) {
+  S.acList = list || [];
+  S.acIdx = -1;
+  $('acDrop').classList.remove('open');
+}
+
+function acFilter() {
+  const q = $('modelInput').value.trim().toLowerCase();
+  const dd = $('acDrop');
+  const list = q ? S.acList.filter(m => m.toLowerCase().includes(q)) : S.acList;
+  if (!list.length) { dd.classList.remove('open'); return; }
+  S.acIdx = -1;
+  dd.innerHTML = list.map(m => {
+    const hl = q
+      ? m.replace(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'), '<mark>$1</mark>')
+      : esc(m);
+    return `<div class="ac-i" data-val="${esc(m)}">${hl}</div>`;
+  }).join('');
+  dd.classList.add('open');
+}
+
+function acSelect(val) {
+  $('modelInput').value = val;
+  $('acDrop').classList.remove('open');
+  S.acIdx = -1;
+  updateCurl();
+}
+
+function acKeydown(e) {
+  const dd = $('acDrop');
+  const items = dd.querySelectorAll('.ac-i');
+  if (!dd.classList.contains('open') || !items.length) return;
+  if (e.key === 'ArrowDown') { e.preventDefault(); S.acIdx = Math.min(S.acIdx + 1, items.length - 1); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); S.acIdx = Math.max(S.acIdx - 1, -1); }
+  else if (e.key === 'Enter' && S.acIdx >= 0) { e.preventDefault(); acSelect(items[S.acIdx].dataset.val); return; }
+  else if (e.key === 'Escape') { dd.classList.remove('open'); return; }
+  else return;
+  items.forEach((el, i) => el.classList.toggle('on', i === S.acIdx));
+  if (S.acIdx >= 0) items[S.acIdx].scrollIntoView({ block: 'nearest' });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// API
+// ═══════════════════════════════════════════════════════════════════
+function buildHeaders(v, key) {
+  const h = { 'Content-Type': 'application/json' };
+  if (v.authHeader === 'Authorization') h.Authorization = (v.authPrefix || '') + key;
+  else if (v.authHeader) h[v.authHeader] = key;
+  if (v.extraHeaders) Object.assign(h, v.extraHeaders);
+  return h;
+}
+
+function getReasoningConfig(v) {
+  if (!v) return { supported: false };
+  if (v.apiType === 'anthropic')
+    return { supported: true, mode: 'anthropic', map: { low:'low', medium:'medium', high:'high', xhigh:'max' } };
+  if (v.apiType === 'openai' && v.id !== 'openrouter')
+    return { supported: true, mode: 'openai', map: { low:'low', medium:'medium', high:'high', xhigh:'xhigh' } };
+  if (v.id === 'openrouter')
+    return { supported: true, mode: 'openrouter', map: { low:'low', medium:'medium', high:'high', xhigh:'xhigh' } };
+  return { supported: false };
+}
+
+async function callApi(v, base, key, model, prompt, rl) {
+  const rc = getReasoningConfig(v);
+
+  if (v.apiType === 'anthropic') {
+    const body = { model, max_tokens: 256, messages: [{ role: 'user', content: prompt }] };
+    if (rc.mode === 'anthropic' && rl && rc.map[rl]) body.effort = rc.map[rl];
+    const r = await fetch(`${base}/v1/messages`, { method: 'POST', headers: buildHeaders(v, key), body: JSON.stringify(body) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error?.message || JSON.stringify(d));
+    return d.content?.[0]?.text || JSON.stringify(d);
+  }
+
+  if (v.apiType === 'gemini') {
+    const r = await fetch(`${base}/models/${model}:generateContent?key=${key}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error?.message || JSON.stringify(d));
+    return d.candidates?.[0]?.content?.parts?.[0]?.text || JSON.stringify(d);
+  }
+
+  if (v.apiType === 'ollama') {
+    const h = { 'Content-Type': 'application/json' };
+    if (key) h.Authorization = 'Bearer ' + key;
+    const r = await fetch(`${base}/api/chat`, {
+      method: 'POST', headers: h,
+      body: JSON.stringify({ model, stream: false, messages: [{ role: 'user', content: prompt }] })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || JSON.stringify(d));
+    return d.message?.content || JSON.stringify(d);
+  }
+
+  // openai-compat
+  const body = { model, max_tokens: 256, messages: [{ role: 'user', content: prompt }] };
+  if (rl && rc.map?.[rl]) {
+    if (rc.mode === 'openai') body.reasoning_effort = rc.map[rl];
+    else if (rc.mode === 'openrouter') body.reasoning = { effort: rc.map[rl] };
+  }
+  const r = await fetch(`${base}/chat/completions`, { method: 'POST', headers: buildHeaders(v, key), body: JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error?.message || JSON.stringify(d));
+  return d.choices?.[0]?.message?.content || JSON.stringify(d);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// CURL
+// ═══════════════════════════════════════════════════════════════════
+function shellQ(s) { return "'" + String(s ?? '').replace(/'/g, "'\\''") + "'"; }
+
+function fmtNix(url, hdr, json) {
+  const l = [`curl -sS -X POST "${url}" \\`];
+  for (const [k, v] of Object.entries(hdr)) l.push(`  -H "${k}: ${v}" \\`);
+  l.push(`  --data-raw ${shellQ(json)}`);
+  return l.join('\n');
+}
+
+function fmtWin(url, hdr, json) {
+  const l = [`curl -sS -X POST "${url}" ^`];
+  for (const [k, v] of Object.entries(hdr)) l.push(`  -H "${k}: ${v}" ^`);
+  l.push(`  --data-raw "${json.replace(/"/g, '\\"')}"`);
+  return l.join('\n');
+}
+
+function buildCurl(v, base, key, model, prompt, rl, fmt) {
+  let url, hdr, bodyObj;
+  const rc = getReasoningConfig(v);
+
+  if (v.apiType === 'anthropic') {
+    url = `${base}/v1/messages`;
+    hdr = buildHeaders(v, key);
+    bodyObj = { model, max_tokens: 256, messages: [{ role: 'user', content: prompt }] };
+    if (rc.mode === 'anthropic' && rl && rc.map[rl]) bodyObj.effort = rc.map[rl];
+  } else if (v.apiType === 'gemini') {
+    url = `${base}/models/${model}:generateContent?key=${key}`;
+    hdr = { 'Content-Type': 'application/json' };
+    bodyObj = { contents: [{ parts: [{ text: prompt }] }] };
+  } else if (v.apiType === 'ollama') {
+    url = `${base}/api/chat`;
+    hdr = { 'Content-Type': 'application/json' };
+    if (key) hdr.Authorization = 'Bearer ' + key;
+    bodyObj = { model, stream: false, messages: [{ role: 'user', content: prompt }] };
+  } else {
+    url = `${base}/chat/completions`;
+    hdr = buildHeaders(v, key);
+    bodyObj = { model, max_tokens: 256, messages: [{ role: 'user', content: prompt }] };
+    if (rl && rc.map?.[rl]) {
+      if (rc.mode === 'openai') bodyObj.reasoning_effort = rc.map[rl];
+      else if (rc.mode === 'openrouter') bodyObj.reasoning = { effort: rc.map[rl] };
+    }
+  }
+  const json = JSON.stringify(bodyObj);
+  return fmt === 'windows' ? fmtWin(url, hdr, json) : fmtNix(url, hdr, json);
+}
+
+function updateCurl() {
+  const box = $('curlBox');
+  const v = S.vendor;
+  const key = $('apiKey').value.trim();
+  const base = $('baseUrl').value.trim();
+  const model = $('modelInput').value.trim();
+  const prompt = $('prompt').value.trim();
+  if (!v || !base || !model || !prompt || (!v.noApiKey && !key)) {
+    box.textContent = t('curlMissing');
+    return;
+  }
+  try { box.textContent = buildCurl(v, base, key, model, prompt, S.reasoning, S.curlFmt); }
+  catch (e) { box.textContent = e.message || 'Error'; }
+}
+
+async function copyCurl() {
+  const text = $('curlBox').textContent || '';
+  if (!text || text === t('curlMissing')) return;
+  const btn = $('curlCopy');
+  const prev = btn.textContent;
+  try {
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+    else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      Object.assign(ta.style, { position: 'fixed', left: '-9999px', top: '-9999px' });
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    btn.textContent = t('curlCopied');
+  } catch { btn.textContent = t('curlCopyFail'); }
+  setTimeout(() => { btn.textContent = prev; }, 1500);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// RENDER
+// ═══════════════════════════════════════════════════════════════════
+function renderList(cid, items, opts) {
+  const el = $(cid);
+  if (!items.length) { el.innerHTML = `<div class="empty">${opts.emptyText}</div>`; return; }
+  el.innerHTML = items.map(item => {
+    const cls = opts.cls ? opts.cls(item) : '';
+    const sty = opts.sty ? opts.sty(item) : '';
+    const dur = opts.dur ? opts.dur(item) : item.duration;
+    const vendorText = item.vendorId ? vendorLabelById(item.vendorId) : item.vendor;
+    return `<div class="li ${cls}" data-id="${item.id}"${sty ? ` style="${sty}"` : ''}>
+      <div class="li-head"><span class="li-vendor">${esc(vendorText)}</span><span class="li-time">${item.time}</span></div>
+      <div class="li-body">${esc(item.model)} · ${item.apiKeyMasked}${dur != null ? ` · <span class="li-dur">${fmtDur(dur)}</span>` : ''}</div>
+      <div class="li-foot"><button class="lnk d" data-action="del">${t('delBtn')}</button></div>
+    </div>`;
+  }).join('');
+}
+
+function renderHistory() {
+  let items = getHistory();
+  if (S.histFilter) items = items.filter(i => i.success);
+  renderList('histList', items, {
+    emptyText: t('emptyHist'),
+    cls: i => i.success ? 'ok' : 'err',
+  });
+}
+
+function renderFavorites() {
+  renderList('favList', getFavorites(), {
+    emptyText: t('emptyFav'),
+    cls: () => '',
+    sty: i => `border-left-color:${i.lastTestResult === 'error' ? 'var(--err)' : 'var(--ok)'}`,
+    dur: i => i.lastTestDuration ?? i.duration,
+  });
+}
+
+function updateCounts() {
+  const hc = getHistory().length, fc = getFavorites().length;
+  $('histCount').textContent = hc ? `(${hc})` : '';
+  $('favCount').textContent = fc ? `(${fc})` : '';
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// LOAD CONFIG (unified for history & favorites)
+// ═══════════════════════════════════════════════════════════════════
+function loadConfig(item) {
+  if (!item) return;
+  selectVendor(item.vendorId);
+  $('baseUrl').value = item.baseUrl;
+  $('modelInput').value = item.model;
+  if (item.apiKey) $('apiKey').value = item.apiKey;
+  const rl = ['low','medium','high','xhigh',''].includes(item.reasoningLevel) ? item.reasoningLevel : 'medium';
+  S.reasoning = rl;
+  localStorage.setItem('llm_reasoning_level', rl);
+  $('reasonSel').value = rl;
+  if (item.prompt != null) $('prompt').value = item.prompt;
+  const saved = S.curlFmt === 'windows'
+    ? (item.curlCommandWindows || item.curlCommand || '')
+    : (item.curlCommandLinux || item.curlCommand || '');
+  if (saved) $('curlBox').textContent = saved;
+  else updateCurl();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// HISTORY
+// ═══════════════════════════════════════════════════════════════════
+function addHistory(entry) {
+  const h = getHistory();
+  h.unshift({ ...entry, id: Date.now(), time: new Date().toLocaleString() });
+  if (h.length > 100) h.pop();
+  saveHistory(h);
+  updateCounts();
+  renderHistory();
+}
+
+function deleteHistory(id) {
+  saveHistory(getHistory().filter(h => h.id !== Number(id)));
+  updateCounts();
+  renderHistory();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// FAVORITES
+// ═══════════════════════════════════════════════════════════════════
+function addFavorite() {
+  const v = S.vendor;
+  if (!v) return alert(t('alertVendor'));
+  const model = $('modelInput').value.trim();
+  if (!model) return alert(t('alertModel'));
+  const key = $('apiKey').value.trim();
+  const base = $('baseUrl').value.trim();
+  const prompt = $('prompt').value?.trim() || '';
+  let curlLinux = '', curlWin = '';
+  try {
+    curlLinux = buildCurl(v, base, key, model, prompt, S.reasoning, 'linux');
+    curlWin = buildCurl(v, base, key, model, prompt, S.reasoning, 'windows');
+  } catch { curlLinux = curlWin = $('curlBox').textContent || ''; }
+
+  const favs = getFavorites();
+  if (favs.some(f => f.vendorId === v.id && f.apiKey === key && f.baseUrl === base
+    && f.model === model && (f.reasoningLevel ?? 'medium') === S.reasoning && (f.prompt || '') === prompt)) {
+    flashFav(); return;
+  }
+  favs.unshift({
+    vendor: vendorLabelById(v.id), vendorId: v.id, baseUrl: base, model, apiKey: key,
+    apiKeyMasked: maskKey(key), id: Date.now(), time: new Date().toLocaleString(),
+    name: `${vendorLabelById(v.id)} · ${model}`, reasoningLevel: S.reasoning, prompt,
+    curlCommandLinux: curlLinux, curlCommandWindows: curlWin,
+    curlCommand: S.curlFmt === 'windows' ? curlWin : curlLinux,
+    duration: S.lastTestMs, success: true, result: '',
+  });
+  saveFavorites(favs);
+  updateCounts();
+  renderFavorites();
+  flashFav();
+}
+
+function flashFav() {
+  const b = $('favBtn');
+  b.textContent = '★ ' + t('favedBtn');
+  b.classList.add('on');
+  setTimeout(() => { b.textContent = '☆ ' + t('favBtn'); b.classList.remove('on'); }, 1500);
+}
+
+function deleteFavorite(id) {
+  saveFavorites(getFavorites().filter(f => f.id !== Number(id)));
+  updateCounts();
+  renderFavorites();
+}
+
+function updateFavResult(id, result, duration) {
+  saveFavorites(getFavorites().map(f => f.id === id ? { ...f, lastTestResult: result, lastTestDuration: duration } : f));
+}
+
+async function testAllFavorites() {
+  const favs = getFavorites();
+  if (!favs.length) return;
+  const btn = $('testAllBtn');
+  btn.textContent = t('testingAll');
+  btn.disabled = true;
+
+  for (const fav of favs) {
+    const v = VENDORS.find(x => x.id === fav.vendorId);
+    if (!v) continue;
+    const el = document.querySelector(`#favList [data-id="${fav.id}"]`);
+    if (el) { el.style.borderLeftColor = 'var(--text3)'; el.style.opacity = '0.5'; }
+    const t0 = Date.now();
+    try {
+      const p = (fav.prompt && fav.prompt.trim()) || 'Reply with OK';
+      await callApi(v, fav.baseUrl, fav.apiKey, fav.model, p, fav.reasoningLevel ?? S.reasoning);
+      const dur = Date.now() - t0;
+      updateFavResult(fav.id, 'success', dur);
+      if (el) { el.style.borderLeftColor = 'var(--ok)'; el.style.opacity = '1'; patchDur(el, dur); }
+    } catch {
+      const dur = Date.now() - t0;
+      updateFavResult(fav.id, 'error', dur);
+      if (el) { el.style.borderLeftColor = 'var(--err)'; el.style.opacity = '1'; patchDur(el, dur); }
+    }
+  }
+  btn.textContent = t('testAll');
+  btn.disabled = false;
+}
+
+function patchDur(el, dur) {
+  const tag = el.querySelector('.li-dur');
+  if (tag) tag.textContent = fmtDur(dur);
+  else el.querySelector('.li-body')?.insertAdjacentHTML('beforeend', ` · <span class="li-dur">${fmtDur(dur)}</span>`);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// SEND TEST
+// ═══════════════════════════════════════════════════════════════════
+async function sendTest() {
+  const v = S.vendor;
+  if (!v) return alert(t('alertVendor'));
+  const key = $('apiKey').value.trim();
+  const base = $('baseUrl').value.trim();
+  const model = $('modelInput').value.trim();
+  const prompt = $('prompt').value.trim();
+  if (!key && !v.noApiKey) return alert(t('alertKey'));
+  if (!model) return alert(t('alertModel'));
+  if (!prompt) return alert(t('alertPrompt'));
+
+  const btn = $('sendBtn');
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spinner"></span>${t('sendingBtn')}`;
+  updateCurl();
+
+  const rc = $('resultCard'), rb = $('resultBox'), sb = $('statusBadge'), db = $('durBadge');
+  rc.classList.remove('hidden');
+  rb.className = 'result-box ld';
+  rb.textContent = '...';
+  sb.innerHTML = '';
+  db.textContent = '';
+
+  let ok = false, text = '';
+  const t0 = Date.now();
+  try {
+    text = await callApi(v, base, key, model, prompt, S.reasoning);
+    ok = true;
+    rb.className = 'result-box ok';
+    rb.textContent = text;
+    sb.innerHTML = `<span class="bdg ok"><span class="dot"></span>${t('okBadge')}</span>`;
+  } catch (e) {
+    text = e.message;
+    rb.className = 'result-box err';
+    rb.textContent = text;
+    sb.innerHTML = `<span class="bdg err"><span class="dot"></span>${t('errBadge')}</span>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = t('sendBtn');
+    const dur = Date.now() - t0;
+    db.textContent = fmtDur(dur);
+    S.lastTestMs = dur;
+
+    let curlLinux = '', curlWin = '';
+    try {
+      curlLinux = buildCurl(v, base, key, model, prompt, S.reasoning, 'linux');
+      curlWin = buildCurl(v, base, key, model, prompt, S.reasoning, 'windows');
+    } catch { curlLinux = curlWin = $('curlBox').textContent || ''; }
+
+    addHistory({
+      vendor: vendorLabelById(v.id), vendorId: v.id, baseUrl: base, model, apiKey: key,
+      apiKeyMasked: maskKey(key), result: text, success: ok, duration: dur,
+      reasoningLevel: S.reasoning, prompt,
+      curlCommandLinux: curlLinux, curlCommandWindows: curlWin,
+      curlCommand: S.curlFmt === 'windows' ? curlWin : curlLinux,
+    });
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// INIT & EVENTS
+// ═══════════════════════════════════════════════════════════════════
+function init() {
+  applyTheme();
+  VENDORS.forEach(v => {
+    const b = document.createElement('button');
+    b.className = 'pill';
+    b.dataset.id = v.id;
+    b.textContent = vendorLabelById(v.id);
+    $('vendorGroup').appendChild(b);
+  });
+  $('curlFmt').value = S.curlFmt;
+  $('reasonSel').value = S.reasoning;
+  applyLang();
+  bind();
+}
+
+function bind() {
+  $('vendorGroup').addEventListener('click', e => {
+    const p = e.target.closest('.pill');
+    if (p) selectVendor(p.dataset.id);
+  });
+
+  $('langBtn').addEventListener('click', () => {
+    S.lang = S.lang === 'zh' ? 'en' : 'zh';
+    localStorage.setItem('llm_lang', S.lang);
+    applyLang();
+  });
+
+  $('themeBtn').addEventListener('click', () => {
+    S.dark = !S.dark;
+    localStorage.setItem('llm_theme', S.dark ? 'dark' : 'light');
+    applyTheme();
+  });
+
+  $('keyToggle').addEventListener('click', () => {
+    S.keyVis = !S.keyVis;
+    $('apiKey').type = S.keyVis ? 'text' : 'password';
+    $('keyToggle').textContent = S.keyVis ? t('hideKey') : t('showKey');
+  });
+
+  $('apiKey').addEventListener('blur', () => {
+    if (S.vendor && $('apiKey').value.trim()) fetchModels();
+  });
+
+  const mi = $('modelInput');
+  mi.addEventListener('input', () => { acFilter(); updateCurl(); });
+  mi.addEventListener('focus', acFilter);
+  mi.addEventListener('keydown', acKeydown);
+
+  $('acDrop').addEventListener('mousedown', e => {
+    const item = e.target.closest('.ac-i');
+    if (item) acSelect(item.dataset.val);
+  });
+
+  document.addEventListener('mousedown', e => {
+    if (!e.target.closest('.ac-wrap')) $('acDrop').classList.remove('open');
+  });
+
+  ['apiKey', 'baseUrl', 'prompt'].forEach(id => $(id).addEventListener('input', updateCurl));
+
+  $('curlFmt').addEventListener('change', () => {
+    S.curlFmt = $('curlFmt').value;
+    localStorage.setItem('llm_curl_format', S.curlFmt);
+    updateCurl();
+  });
+
+  $('reasonSel').addEventListener('change', () => {
+    S.reasoning = $('reasonSel').value;
+    localStorage.setItem('llm_reasoning_level', S.reasoning);
+    updateCurl();
+  });
+
+  $('sendBtn').addEventListener('click', sendTest);
+  $('favBtn').addEventListener('click', addFavorite);
+  $('curlCopy').addEventListener('click', copyCurl);
+  $('fetchBtn').addEventListener('click', fetchModels);
+
+  $$('.tab[data-tab]').forEach(tab => {
+    tab.addEventListener('click', () => {
+      const name = tab.dataset.tab;
+      $$('.tab[data-tab]').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+      $('favPane').classList.toggle('active', name === 'fav');
+      $('histPane').classList.toggle('active', name === 'hist');
+    });
+  });
+
+  $('favList').addEventListener('click', e => {
+    const li = e.target.closest('[data-id]');
+    if (!li) return;
+    if (e.target.closest('[data-action="del"]')) { e.stopPropagation(); deleteFavorite(li.dataset.id); }
+    else loadConfig(getFavorites().find(f => f.id === +li.dataset.id));
+  });
+
+  $('histList').addEventListener('click', e => {
+    const li = e.target.closest('[data-id]');
+    if (!li) return;
+    if (e.target.closest('[data-action="del"]')) { e.stopPropagation(); deleteHistory(li.dataset.id); }
+    else loadConfig(getHistory().find(h => h.id === +li.dataset.id));
+  });
+
+  $('testAllBtn').addEventListener('click', testAllFavorites);
+
+  $('clearFavBtn').addEventListener('click', () => {
+    if (!confirm(t('confirmClearFav'))) return;
+    saveFavorites([]); updateCounts(); renderFavorites();
+  });
+
+  $('clearHistBtn').addEventListener('click', () => {
+    if (!confirm(t('confirmClearHist'))) return;
+    saveHistory([]); updateCounts(); renderHistory();
+  });
+
+  $('filterBtn').addEventListener('click', () => {
+    S.histFilter = !S.histFilter;
+    $('filterBtn').textContent = S.histFilter ? t('filterOk') : t('filterAll');
+    $('filterBtn').style.color = S.histFilter ? 'var(--ok)' : '';
+    renderHistory();
+  });
+}
+
+init();
+})();
+</script>
+</body>
+</html>
