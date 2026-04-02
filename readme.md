@@ -2,6 +2,9 @@
 
 A single-file, browser-based tool to validate API keys and test prompts across multiple LLM providers. It can also generate copyable `curl` commands.
 
+## View Live Demo
+You do not need to run anything locally. Just open <https://loonglab.github.io/ai-apikey-tester/index.html> to see the real UI behavior.
+
 ## What you can do
 - Choose a vendor/provider and fill in `Base URL` and `API Key` (if required).
 - Fetch model lists when the selected vendor supports it; otherwise it falls back to built-in defaults (or `Custom`).
@@ -30,6 +33,7 @@ A single-file, browser-based tool to validate API keys and test prompts across m
 
 ## Quick start
 1. Open `llm-key-tester.html` in your browser (no install/build step).
+   - This is a single HTML file and runs fully in your browser (no backend server).
 2. Click a vendor pill (e.g. OpenAI / Anthropic / Ollama).
 3. Fill:
    - `Base URL`
@@ -45,9 +49,12 @@ A single-file, browser-based tool to validate API keys and test prompts across m
 - “Reasoning Effort” is applied only for providers/models that the UI knows how to support (Anthropic / OpenAI-compat / OpenRouter-compat).
 
 ## Storage & security
-- Favorites and history are stored in your browser's `localStorage`.
-- Favorites store the raw `API Key` value (not only a masked string). Avoid using this tool on shared machines.
-- History is capped (up to 100 entries).
+- This tool has **no backend server**. Your API key is used in the browser to call the selected provider, and is not saved anywhere on GitHub/any server by this project.
+- From the project's side, there is no server-side “API key leak” risk (because there is no backend); the only sensitivity is your local browser storage.
+- For convenience, the tool stores data in your browser's `localStorage`:
+  - History and favorites may include the **raw** `API Key` value (not only a masked string).
+  - History is capped (up to 100 entries).
+- If you use a shared/public machine, treat this as sensitive local data and clear `localStorage` (or use browser private mode).
 
 ## Troubleshooting
 - CORS/network errors: requests are made directly from the browser, so the provider must allow cross-origin requests. Consider using a local proxy/backend if needed.
