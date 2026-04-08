@@ -3,7 +3,7 @@
 一个单文件、纯前端（浏览器端）工具，用于在多个 LLM 厂商之间验证 API Key 并测试提示词；同时支持生成可复制的 `curl` 命令。
 
 ## 在线查看效果
-无需在本地打开 `llm-key-tester.html`，你可以直接访问该在线站点查看实际效果：<https://loonglab.github.io/ai-apikey-tester/index.html>
+无需在本地打开 `llm-key-tester.html`，你可以直接访问该在线站点查看实际效果：<https://open-loong.github.io/ai-apikey-tester/index.html>
 
 ## 你可以做什么
 - 选择厂商/模型服务，并填写 `Base URL` 与 `API Key`（如厂商需要）。

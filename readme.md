@@ -3,7 +3,7 @@
 A single-file, browser-based tool to validate API keys and test prompts across multiple LLM providers. It can also generate copyable `curl` commands.
 
 ## View Live Demo
-You do not need to run anything locally. Just open <https://loonglab.github.io/ai-apikey-tester/index.html> to see the real UI behavior.
+You do not need to run anything locally. Just open <https://open-loong.github.io/ai-apikey-tester/index.html> to see the real UI behavior.
 
 ## What you can do
 - Choose a vendor/provider and fill in `Base URL` and `API Key` (if required).
